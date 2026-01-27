@@ -1,3 +1,10 @@
+/*
+DPDK Graph: It abstracts the complexity of inter-core and inter-node communication. 
+You define the graph once, and DPDK handles the scheduling of nodes, passing data between them, 
+and ensuring that each node runs in the correct order. 
+This is great for managing more complex workflows without the need to explicitly manage inter-node communication and synchronization.
+*/
+
 #include <stdio.h>
 #include <unistd.h>
 
@@ -7,6 +14,12 @@
 #include <rte_mbuf.h>
 #include <rte_mempool.h>
 #include <rte_graph_worker.h>
+#include <rte_ethdev.h>
+
+#include "port_config.c"
+#include "parsing.c"
+
+
 
 uint16_t tx_process(struct rte_graph* graph,
     struct rte_node* node, 
@@ -15,8 +28,14 @@ uint16_t tx_process(struct rte_graph* graph,
 
     uint16_t num_tx=0;
 
+    printf("inside the tx node\n");
+
     for(int i=0; i<nb_objs; i++){
         printf("tx ing the packet no %d\n", i);
+
+        struct rte_mbuf* packet = obj[i];
+        parsing_logic(packet);
+        num_tx++;
     }
 
     return num_tx;
@@ -35,18 +54,32 @@ static void __attribute__((constructor)) rte_tx_process_node(void){
     printf("tx registration done\n");
 }
 
+
+
+
+
+
 uint16_t rx_process(struct rte_graph* graph,
     struct rte_node* node, 
     void** obj, 
     uint16_t nb_objs){
 
+    //printf("inside the source node\n");
+
     uint16_t num_rx=0;
 
-    for(int i=0; i<nb_objs; i++){
-        printf("processing packet no %d\n", i);
-        //rte_pktmbuf_free(obj[i]);
-    }
+    struct rte_mbuf* buf[32];
+    uint16_t received = rte_eth_rx_burst(0, 0, buf, 32);
+    if(received>0){
+        for(int i=0; i<received; i++){
+            printf("rxed packet no %d in the current burst\n", i);
 
+            obj[num_rx]= (void*)buf[i];
+
+            num_rx++;
+        }
+        //printf("---one iteration of rx node done---\n");
+    }
     return num_rx;
 }
 
@@ -66,7 +99,7 @@ static void __attribute__((constructor))register_rx_process_node(void){
 }
 
 
-static struct rte_mempool* mem_pool;
+//static struct rte_mempool* mem_pool;
 
 int main(int argc, char** argv){
     printf("Initializing EAL...\n");
@@ -80,24 +113,26 @@ int main(int argc, char** argv){
     argc-=ret;
     argv+=ret;
 
+    configure_port(0,1,1);
+
     rte_graph_t graph_id;
     struct rte_graph* graph;
     struct rte_graph_param graph_conf;
     
-    mem_pool = rte_pktmbuf_pool_create(
-        "MEMPOOL", 
-        8191, 
-        256, 
-        0, 
-        RTE_MBUF_DEFAULT_BUF_SIZE, 
-        rte_socket_id()
-    );
+    // mem_pool = rte_pktmbuf_pool_create(
+    //     "MEMPOOL", 
+    //     8191, 
+    //     256, 
+    //     0, 
+    //     RTE_MBUF_DEFAULT_BUF_SIZE, 
+    //     rte_socket_id()
+    // );
 
-    if(!mem_pool){
-        printf("error while creating the mempool\n");
-        return 2;
-    }
-    printf("mempool created\n");
+    // if(!mem_pool){
+    //     printf("error while creating the mempool\n");
+    //     return 2;
+    // }
+    // printf("mempool created\n");
 
     memset(&graph_conf, 0, sizeof(graph_conf));
 
@@ -129,7 +164,7 @@ int main(int argc, char** argv){
         Once a node is ready, rte_graph_walk() calls the node’s process() function, 
         passing the appropriate data (usually packets in the form of rte_mbuf or similar objects) to the node for processing
         */
-        sleep(1);
+        usleep(10000);
     }
 
     return 0;
