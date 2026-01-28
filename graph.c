@@ -65,8 +65,6 @@ uint16_t rx_process(struct rte_graph* graph,
     void** obj, 
     uint16_t nb_objs){
 
-    //printf("inside the source node\n");
-
     uint16_t num_rx=0;
 
     struct rte_mbuf* buf[32];
@@ -89,7 +87,9 @@ static struct rte_node_register rx_node={
     .nb_edges = 1,
     .id=0,
     .process = rx_process,
-    .next_nodes = { [0]="tx_node" },  // Correct reference to tx_node
+    .next_nodes = { 
+        [0]="tx_node" 
+    }, 
     .flags = RTE_NODE_SOURCE_F,
 };
 
@@ -98,8 +98,6 @@ static void __attribute__((constructor))register_rx_process_node(void){
     printf("rx registration done\n");
 }
 
-
-//static struct rte_mempool* mem_pool;
 
 int main(int argc, char** argv){
     printf("Initializing EAL...\n");
@@ -119,20 +117,6 @@ int main(int argc, char** argv){
     struct rte_graph* graph;
     struct rte_graph_param graph_conf;
     
-    // mem_pool = rte_pktmbuf_pool_create(
-    //     "MEMPOOL", 
-    //     8191, 
-    //     256, 
-    //     0, 
-    //     RTE_MBUF_DEFAULT_BUF_SIZE, 
-    //     rte_socket_id()
-    // );
-
-    // if(!mem_pool){
-    //     printf("error while creating the mempool\n");
-    //     return 2;
-    // }
-    // printf("mempool created\n");
 
     memset(&graph_conf, 0, sizeof(graph_conf));
 
