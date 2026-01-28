@@ -50,11 +50,6 @@ static struct rte_node_register tx_node = {
     .next_nodes={NULL},
 }; 
 
-static void __attribute__((constructor)) rte_tx_process_node(void){
-    __rte_node_register(&tx_node);
-    printf("tx registration done\n");
-}
-
 
 
 
@@ -96,6 +91,8 @@ static struct rte_node_register rx_node={
 static void __attribute__((constructor))register_rx_process_node(void){
     __rte_node_register(&rx_node);
     printf("rx registration done\n");
+    __rte_node_register(&tx_node);
+    printf("tx registration done\n");
 }
 
 
