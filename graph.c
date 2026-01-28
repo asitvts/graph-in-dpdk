@@ -8,6 +8,7 @@ This is great for managing more complex workflows without the need to explicitly
 #include <stdio.h>
 #include <unistd.h>
 
+#include <rte_graph_worker_common.h>
 #include <rte_lcore.h>
 #include <rte_eal.h>
 #include <rte_graph.h>
@@ -72,13 +73,12 @@ uint16_t rx_process(struct rte_graph* graph,
     uint16_t received = rte_eth_rx_burst(0, 0, buf, 32);
     if(received>0){
         for(int i=0; i<received; i++){
-            printf("rxed packet no %d in the current burst\n", i);
 
-            obj[num_rx]= (void*)buf[i];
-
+            obj[i]=(void*)buf[i];
             num_rx++;
         }
-        //printf("---one iteration of rx node done---\n");
+        nb_objs=num_rx;
+        rte_node_enqueue(graph, node,0, obj, nb_objs);
     }
     return num_rx;
 }
@@ -164,7 +164,7 @@ int main(int argc, char** argv){
         Once a node is ready, rte_graph_walk() calls the node’s process() function, 
         passing the appropriate data (usually packets in the form of rte_mbuf or similar objects) to the node for processing
         */
-        usleep(10000);
+        //usleep(10000);
     }
 
     return 0;
