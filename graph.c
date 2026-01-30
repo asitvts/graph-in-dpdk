@@ -27,19 +27,20 @@ uint16_t tx_process(struct rte_graph* graph,
     void** obj, 
     uint16_t nb_objs){
 
-    uint16_t num_tx=0;
-
-    printf("inside the tx node\n");
+    
+    struct rte_mbuf* buf[32];
 
     for(int i=0; i<nb_objs; i++){
         printf("tx ing the packet no %d\n", i);
 
-        struct rte_mbuf* packet = obj[i];
-        parsing_logic(packet);
-        num_tx++;
-    }
+        buf[i]=obj[i];
 
-    return num_tx;
+    }
+    int sent= rte_eth_tx_burst(0, 0, buf, nb_objs);
+
+    printf("A total of %d packets were transmitted\n", sent);
+
+    return sent;
 }
 
 static struct rte_node_register tx_node = {
@@ -53,6 +54,27 @@ static struct rte_node_register tx_node = {
 
 
 
+uint16_t drop_nodes(struct rte_graph* graph, struct rte_node* node, void** obj, uint16_t nb_objs){
+
+
+    for(int i=0; i<nb_objs; i++){
+        struct rte_mbuf* packet = obj[i];
+        rte_pktmbuf_free(packet);
+    }
+
+    printf("A total of %d drops were performed on ipv6 packets\n",nb_objs);
+    return nb_objs;
+}
+
+static struct rte_node_register drop_node ={
+    .id=2,
+    .name="drop_node",
+    .nb_edges=0,
+    .next_nodes={NULL},
+    .process = drop_nodes
+};
+
+
 
 
 uint16_t rx_process(struct rte_graph* graph,
@@ -64,26 +86,40 @@ uint16_t rx_process(struct rte_graph* graph,
 
     struct rte_mbuf* buf[32];
     uint16_t received = rte_eth_rx_burst(0, 0, buf, 32);
+
     if(received>0){
+        int nb_tx=0, nb_drop=0;
+        void** drop_obj = (void**)malloc(sizeof(void*)*32);
+        void** tx_obj = (void**)malloc(sizeof(void*)*32);
         for(int i=0; i<received; i++){
 
-            obj[i]=(void*)buf[i];
-            num_rx++;
+
+            int ip_flag=parsing_logic(buf[i]);
+            if(ip_flag==4){
+                tx_obj[nb_tx++]=buf[i];
+            }
+            else{
+                drop_obj[nb_drop++]=buf[i];
+            }
+            
         }
-        nb_objs=num_rx;
-        rte_node_enqueue(graph, node,0, obj, nb_objs);
+
+        if(nb_tx>0)rte_node_enqueue(graph, node, 0, tx_obj, nb_tx);
+        if(nb_drop>0)rte_node_enqueue(graph, node, 1, drop_obj, nb_drop);
     }
+
     return num_rx;
 }
 
 
 static struct rte_node_register rx_node={
     .name="rx_node",
-    .nb_edges = 1,
+    .nb_edges = 2,
     .id=0,
     .process = rx_process,
     .next_nodes = { 
-        [0]="tx_node" 
+        [0]="tx_node",
+        [1]="drop_node", 
     }, 
     .flags = RTE_NODE_SOURCE_F,
 };
@@ -93,6 +129,8 @@ static void __attribute__((constructor))register_rx_process_node(void){
     printf("rx registration done\n");
     __rte_node_register(&tx_node);
     printf("tx registration done\n");
+    __rte_node_register(&drop_node);
+    printf("drop registration done\n");
 }
 
 
@@ -114,7 +152,6 @@ int main(int argc, char** argv){
     struct rte_graph* graph;
     struct rte_graph_param graph_conf;
     
-
     memset(&graph_conf, 0, sizeof(graph_conf));
 
     const char* node_patterns[] = {"rx_node"};
@@ -129,6 +166,7 @@ int main(int argc, char** argv){
     }
 
     printf("Graph created successfully with ID %u\n", graph_id);
+
 
     graph = rte_graph_lookup("MY_GRAPH");
     if(graph == NULL){

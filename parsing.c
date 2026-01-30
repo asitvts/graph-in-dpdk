@@ -85,7 +85,7 @@ void ipv6_parsing(struct rte_ipv6_hdr* ipv6_hdr, struct rte_mbuf* packet, int of
     }
 }
 
-void parsing_logic(struct rte_mbuf* packet){
+uint16_t parsing_logic(struct rte_mbuf* packet){
   int offset=0;
 
   struct rte_ether_hdr* eth_hdr = rte_pktmbuf_mtod(packet, struct rte_ether_hdr*);
@@ -118,7 +118,7 @@ void parsing_logic(struct rte_mbuf* packet){
     ip_type=6;
   }
 
-
+  uint16_t ip_flag=4;
   offset+=RTE_ETHER_HDR_LEN;
 
   if(ip_type==4){
@@ -126,6 +126,7 @@ void parsing_logic(struct rte_mbuf* packet){
     ipv4_parsing(ipv4_hdr,packet,offset);
   }
   else if(ip_type==6){
+    ip_flag=6;
     struct rte_ipv6_hdr* ipv6_hdr = rte_pktmbuf_mtod_offset(packet, struct rte_ipv6_hdr*, offset);
     ipv6_parsing(ipv6_hdr, packet, offset);
   } 
@@ -133,4 +134,5 @@ void parsing_logic(struct rte_mbuf* packet){
     printf("Unknown EtherType\n");
   }
 
+  return ip_flag;
 }
